@@ -206,6 +206,10 @@ jobs:
               - '.github/workflows/offline_rl-e2e-tests.yml'
             unit_test_filter: &unit
               - *shared
+              - 'examples/embodiment/config/libero_*_ppo_openpi_pi05_vllm_omni.yaml'
+              - 'examples/embodiment/config/hybrid_engines/vllm_omni*.yaml'
+              - 'tests/e2e_tests/embodied/libero_spatial_ppo_openpi_pi05_vllm_omni_ci.yaml'
+              - 'evaluations/eval_embodied_agent.py'
               - 'rlinf/workers/actor/fsdp_prefix_off_policy_worker.py'
               - 'rlinf/workers/sft/fsdp_steam_sft_worker.py'
               - 'rlinf/models/embodiment/mlp_policy/**'

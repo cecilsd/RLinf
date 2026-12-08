@@ -1,7 +1,7 @@
 Rollout Backends
 ================
 
-Pick these guides when selecting or tuning a rollout engine: switching SGLang and vLLM versions, running a standalone SGLang router/server, calling inference over HTTP, or accelerating embodied VLA rollouts with PhyAI and ApxInf.
+Pick these guides when selecting or tuning a rollout engine: switching SGLang and vLLM versions, running a standalone SGLang router/server, calling inference over HTTP, or accelerating embodied VLA rollouts with PhyAI, vLLM-Omni, and ApxInf.
 
 .. grid:: 1 2 3 3
    :gutter: 2
@@ -36,6 +36,12 @@ Pick these guides when selecting or tuning a rollout engine: switching SGLang an
 
       Accelerate OpenPI π₀.₅ PPO rollouts on LIBERO with CUDA graphs and FlashInfer.
 
+   .. grid-item-card:: vLLM-Omni Rollout Backend
+      :link: vllm_omni
+      :link-type: doc
+
+      Train and evaluate OpenPI π₀.₅ on LIBERO with a vLLM-Omni policy server.
+
    .. grid-item-card:: ApxInf Rollout Backend
       :link: ../apxinf
       :link-type: doc
@@ -50,4 +56,5 @@ Pick these guides when selecting or tuning a rollout engine: switching SGLang an
    Inference HTTP Client <../inference_http_client>
    Session Server <../session_server>
    PhyAI Rollout Backend <phyai>
+   vLLM-Omni Rollout Backend <vllm_omni>
    ApxInf Rollout Backend <../apxinf>

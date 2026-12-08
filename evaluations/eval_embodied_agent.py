@@ -42,9 +42,6 @@ def main(cfg) -> None:
     cluster = Cluster(cluster_cfg=cfg.cluster)
     component_placement = HybridComponentPlacement(cfg, cluster)
 
-    # Create rollout worker group. Select the worker by ``rollout_backend``:
-    # ``apxinf`` is an eval-only in-process backend. vLLM is intentionally not
-    # wired into embodied evaluation.
     rollout_placement = component_placement.get_strategy("rollout")
     rollout_backend = cfg.rollout.get("rollout_backend", "huggingface")
     # Default env worker; RTC on the huggingface path overrides it below.
@@ -90,6 +87,14 @@ def main(cfg) -> None:
         from rlinf.workers.rollout.phyai import PhyAIRolloutWorker
 
         rollout_group = PhyAIRolloutWorker.create_group(cfg).launch(
+            cluster,
+            name=cfg.rollout.group_name,
+            placement_strategy=rollout_placement,
+        )
+    elif rollout_backend == "vllm_omni":
+        from rlinf.workers.rollout.vllm_omni import VllmOmniRolloutWorker
+
+        rollout_group = VllmOmniRolloutWorker.create_group(cfg).launch(
             cluster,
             name=cfg.rollout.group_name,
             placement_strategy=rollout_placement,
