@@ -21,7 +21,9 @@ ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / "examples/embodiment/config"
 ENGINE = CONFIG / "hybrid_engines/vllm_omni.yaml"
 DEPLOY = ENGINE.with_name("vllm_omni_pi05_deploy.yaml")
+ASCEND_DEPLOY = ENGINE.with_name("vllm_omni_pi05_ascend_deploy.yaml")
 GOAL = CONFIG / "libero_goal_ppo_openpi_pi05_vllm_omni.yaml"
+ASCEND = CONFIG / "libero_goal_ppo_openpi_pi05_vllm_omni_ascend.yaml"
 SPATIAL = CONFIG / "libero_spatial_ppo_openpi_pi05_vllm_omni.yaml"
 CI = ROOT / "tests/e2e_tests/embodied" / f"{SPATIAL.stem}_ci.yaml"
 
@@ -40,7 +42,9 @@ def _assert_no_personal_paths(source: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "path", [ENGINE, DEPLOY, GOAL, SPATIAL, CI], ids=lambda p: p.stem
+    "path",
+    [ENGINE, DEPLOY, ASCEND_DEPLOY, GOAL, SPATIAL, ASCEND, CI],
+    ids=lambda p: p.stem,
 )
 def test_portable_yaml(path):
     source = path.read_text(encoding="utf-8")
@@ -63,7 +67,7 @@ def test_pi05_deploy():
     assert policy["max_cameras"] == len(model["image_feature_keys"]) == 3
 
 
-@pytest.mark.parametrize("recipe", [GOAL, SPATIAL, CI], ids=lambda p: p.stem)
+@pytest.mark.parametrize("recipe", [GOAL, SPATIAL, ASCEND, CI], ids=lambda p: p.stem)
 def test_composed_recipe(recipe, monkeypatch):
     hydra = pytest.importorskip("hydra")
     omegaconf = pytest.importorskip("omegaconf")
@@ -78,7 +82,7 @@ def test_composed_recipe(recipe, monkeypatch):
     _assert_no_personal_paths(omegaconf.OmegaConf.to_yaml(cfg, resolve=False))
     omegaconf.OmegaConf.to_container(cfg, resolve=True)
     assert cfg.algorithm.clip_ratio_c is None
-    if recipe in (GOAL, SPATIAL):
+    if recipe != CI:
         assert cfg.env.eval.total_num_envs <= 64
         assert cfg.env.eval.total_num_envs * cfg.env.eval.rollout_epoch == 500
     else:
@@ -87,15 +91,35 @@ def test_composed_recipe(recipe, monkeypatch):
     assert cfg.rollout.rollout_backend == "vllm_omni"
     engine = cfg.rollout.vllm_omni
     deploy = Path(engine.deploy_config)
-    assert deploy.resolve() == DEPLOY
+    assert deploy.resolve() == (ASCEND_DEPLOY if recipe == ASCEND else DEPLOY)
     assert deploy.is_file()
     deploy_cfg = yaml.safe_load(deploy.read_text(encoding="utf-8"))
-    assert deploy_cfg["pipeline"] == "pi05"
     assert (
         deploy_cfg["weight_transfer_config"]["backend"]
         == engine.weight_transfer_backend
     )
-    assert engine.weight_transfer_backend == "ipc"
+    if recipe == ASCEND:
+        assert engine.weight_transfer_backend == "hccl"
+        assert not engine.auto_launch and not engine.compile_policy
+        assert engine.server_url == "http://127.0.0.1:18290"
+        assert engine.ipc_device_index == 0
+        assert deploy.with_name(deploy_cfg["base_config"]) == DEPLOY
+        assert deploy_cfg["dtype"] == "bfloat16"
+        (stage,) = deploy_cfg["stages"]
+        assert stage["stage_id"] == 0
+        assert stage["engine_extras"]["model_config"]["rlinf_eager_replay"]
+        assert cfg.actor.fsdp_config.sharding_strategy == "no_shard"
+        assert cfg.actor.model.openpi.pytorch_numerics
+        assert not cfg.actor.model.openpi.torch_compile
+        assert cfg.runner.max_steps == 3
+        assert cfg.env.train.total_num_envs == cfg.env.train.rollout_epoch == 1
+        assert cfg.env.train.max_steps_per_rollout_epoch == (
+            cfg.actor.global_batch_size * cfg.actor.model.num_action_chunks
+        )
+    else:
+        assert deploy_cfg["pipeline"] == "pi05"
+        assert engine.weight_transfer_backend == "ipc"
+        assert engine.auto_launch and engine.compile_policy
     assert engine.image_transport_dtype == "float32"
     assert engine.server_bin == "vllm"
     assert engine.server_urls is None

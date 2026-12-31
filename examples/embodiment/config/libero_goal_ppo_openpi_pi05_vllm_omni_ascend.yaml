@@ -1,0 +1,42 @@
+# Single-host smoke run with an external policy server on a second Ascend NPU.
+defaults:
+  - libero_goal_ppo_openpi_pi05_vllm_omni
+  - _self_
+
+runner:
+  logger:
+    experiment_name: "libero_goal_ppo_openpi_pi05_vllm_omni_ascend"
+    logger_backends: []
+  max_epochs: 3
+  max_steps: 3
+  save_interval: -1
+
+algorithm:
+  update_epoch: 1
+
+env:
+  train:
+    total_num_envs: 1
+    rollout_epoch: 1
+    max_steps_per_rollout_epoch: 10
+    video_cfg:
+      save_video: False
+  eval:
+    video_cfg:
+      save_video: False
+
+rollout:
+  vllm_omni:
+    auto_launch: False
+    server_url: "http://127.0.0.1:18290"
+    deploy_config: "${oc.env:EMBODIED_PATH}/config/hybrid_engines/vllm_omni_pi05_ascend_deploy.yaml"
+    weight_transfer_backend: "hccl"
+    compile_policy: False
+
+actor:
+  micro_batch_size: 1
+  global_batch_size: 2
+  model:
+    openpi:
+      torch_compile: False
+      pytorch_numerics: True

@@ -6,7 +6,7 @@ vLLM-Omni 具身推理后端
 运行条件
 --------
 
-准备一台配备 NVIDIA GPU 的 Linux 主机。默认使用 CUDA IPC 同步权重，每个 rollout worker 必须与对应的推理服务共用一块 GPU，actor 可以部署在其他节点。下面的命令以一个 rollout rank 为例，服务监听本机的 8200 端口。
+使用昇腾时，请参见 :ref:`vllm-omni-ascend`\ 。CUDA 示例需要一台配备 NVIDIA GPU 的 Linux 主机。默认使用 CUDA IPC 同步权重，每个 rollout worker 必须与对应的推理服务共用一块 GPU，actor 可以部署在其他节点。下面的命令以一个 rollout rank 为例，服务监听本机的 8200 端口。
 
 安装
 ----
@@ -86,3 +86,35 @@ vLLM-Omni 具身推理后端
 在 ``logs/<timestamp>-<config-name>/`` 中检查服务连接记录。由 worker 启动服务时，各 rank 的服务日志保存在 ``/tmp/rlinf_vllm_omni_servers``\ 。
 
 在 TensorBoard 中，``eval/success_once`` 显示 LIBERO 任务成功率，``train/actor/importance_sampling_weight`` 显示平均重要性权重，``train/actor/importance_sampling_clip_fraction`` 显示权重超过上限的样本占比。
+
+.. _vllm-omni-ascend:
+
+在两张昇腾 NPU 上运行 LIBERO-Goal
+----------------------------------
+
+在同一台 Linux 主机上使用两张昇腾 950DT NPU。RLinf 在 0 号卡上运行不分片的 FSDP actor、环境和 rollout worker，独立的 vLLM-Omni 服务使用 1 号卡，张量并行度为 1。训练和推理均采用即时执行模式。rollout worker 会将权重暂存到主机内存，供 HCCL 发送进程读取，请在 ``/dev/shm`` 中为权重留出足够空间。
+
+按 :doc:`OpenPI 的 LIBERO 示例 <../../examples/embodied/pi0>` 准备昇腾训练环境，并下载上文的 checkpoint。RLinf 版本需要支持通过 HCCL 向 vLLM-Omni 同步权重。在推理环境中安装相互兼容的 vLLM-Ascend 和 vLLM-Omni，确保支持 HCCL 权重传输和 π₀.₅ 训练。
+
+在推理环境中，从仓库根目录启动服务。服务只看得到物理 1 号卡，因此部署配置中的逻辑设备编号仍为 0。
+
+.. code-block:: bash
+
+   export ASCEND_RT_VISIBLE_DEVICES=1
+   export HCCL_CONNECT_TIMEOUT=120 HCCL_EXEC_TIMEOUT=180
+   vllm serve "$PWD/RLinf-Pi05-LIBERO-SFT" --omni --host 127.0.0.1 --port 18290 \
+     --deploy-config examples/embodiment/config/hybrid_engines/vllm_omni_pi05_ascend_deploy.yaml \
+     --dtype bfloat16
+
+另开一个终端，激活 RLinf 环境并进入仓库根目录。将 ``<sender-python>`` 替换为推理环境中 Python 解释器的绝对路径。如果两个环境的模块搜索路径不同，可改用可执行脚本的绝对路径，由脚本设置推理环境并将所有参数传给 Python。
+
+.. code-block:: bash
+
+   export ASCEND_RT_VISIBLE_DEVICES=0
+   export MUJOCO_GL=osmesa PYOPENGL_PLATFORM=osmesa
+   export HCCL_CONNECT_TIMEOUT=120 HCCL_EXEC_TIMEOUT=180
+   export RLINF_HCCL_PYTHON="<sender-python>"
+   rlinf train libero_goal_ppo_openpi_pi05_vllm_omni_ascend \
+     actor.model.model_path="$PWD/RLinf-Pi05-LIBERO-SFT"
+
+这个示例在一个 LIBERO-Goal 环境中运行三步 PPO。请在训练日志中确认权重连续更新，且三步训练均已完成。示例只验证权重同步和训练流程，关闭了评测和 checkpoint 保存。

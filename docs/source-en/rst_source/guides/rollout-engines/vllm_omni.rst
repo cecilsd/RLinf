@@ -10,7 +10,8 @@ Transfer Engine (WTE). Standalone evaluation uses the same policy server.
 Prerequisites
 -------------
 
-Use a Linux host with NVIDIA GPUs. For the default CUDA IPC weight transfer,
+For Ascend, follow :ref:`vllm-omni-ascend`. The CUDA examples use a Linux
+host with NVIDIA GPUs. For the default CUDA IPC weight transfer,
 place each rollout worker and its policy server on the same GPU. The actor
 can run on another node. The commands below assume one rollout rank and one
 server on port 8200.
@@ -133,3 +134,50 @@ In TensorBoard, ``eval/success_once`` shows the LIBERO success rate.
 ``train/actor/importance_sampling_weight`` shows the mean importance weight and
 ``train/actor/importance_sampling_clip_fraction`` shows the fraction of samples
 whose weights exceed the cap.
+
+.. _vllm-omni-ascend:
+
+Run LIBERO-Goal on Two Ascend NPUs
+----------------------------------
+
+Use two Ascend 950DT NPUs on one Linux host. RLinf runs the unsharded FSDP
+actor, environment and rollout worker on device 0. An external vLLM-Omni
+server runs on device 1 with tensor parallel size 1. Both processes use eager
+execution. The rollout worker stages weights in host memory for the HCCL
+sender. Leave enough space in ``/dev/shm`` for the staged weights.
+
+Start with the :doc:`OpenPI LIBERO setup <../../examples/embodied/pi0>` for
+Ascend and the checkpoint above. The RLinf build must support HCCL weight
+transfer for vLLM-Omni. In the serving environment, install matching builds of
+vLLM-Ascend and vLLM-Omni with HCCL weight transfer and π₀.₅ training support.
+
+From the repository root in the serving environment, start the server. The
+server sees physical device 1 as logical device 0.
+
+.. code-block:: bash
+
+   export ASCEND_RT_VISIBLE_DEVICES=1
+   export HCCL_CONNECT_TIMEOUT=120 HCCL_EXEC_TIMEOUT=180
+   vllm serve "$PWD/RLinf-Pi05-LIBERO-SFT" --omni --host 127.0.0.1 --port 18290 \
+     --deploy-config examples/embodiment/config/hybrid_engines/vllm_omni_pi05_ascend_deploy.yaml \
+     --dtype bfloat16
+
+In a second shell, activate the RLinf environment and return to the repository
+root. Replace ``<sender-python>`` with the absolute path to the serving Python
+executable. If the two environments require different import paths, use an
+executable wrapper that sets up the serving environment and passes all
+arguments to Python.
+
+.. code-block:: bash
+
+   export ASCEND_RT_VISIBLE_DEVICES=0
+   export MUJOCO_GL=osmesa PYOPENGL_PLATFORM=osmesa
+   export HCCL_CONNECT_TIMEOUT=120 HCCL_EXEC_TIMEOUT=180
+   export RLINF_HCCL_PYTHON="<sender-python>"
+   rlinf train libero_goal_ppo_openpi_pi05_vllm_omni_ascend \
+     actor.model.model_path="$PWD/RLinf-Pi05-LIBERO-SFT"
+
+The recipe runs three PPO steps with one LIBERO-Goal environment. Check the
+training log for successive weight updates and completion of all three steps.
+This run checks weight synchronization and training. Evaluation and checkpoint
+saving are disabled.

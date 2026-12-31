@@ -1,0 +1,10 @@
+base_config: vllm_omni_pi05_deploy.yaml
+weight_transfer_config:
+  backend: hccl
+dtype: bfloat16
+stages:
+  - stage_id: 0
+    # Merge the replay setting with the inherited policy and camera settings.
+    engine_extras:
+      model_config:
+        rlinf_eager_replay: true
